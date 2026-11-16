@@ -43,6 +43,15 @@
 - For non-trivial technical work, confirm current best practices for the stack before locking in an approach.
 - Challenge weak assumptions directly.
 
+## Agent teams and reviews
+- Delegate only large, independent, parallel parts: audits, migrations, sweeps, research. Keep sequential feature work in one agent.
+- Make agents differ by context, tools, and criteria. Skip persona lines like "you are an expert".
+- Proof beats opinion: a finding counts only with a failing test, a repro, a check against the running app, or grep evidence. Agent votes are not proof.
+- Write pass criteria before building. The verifier gets the criteria and the running app, not the builder's reasoning, and cannot change the criteria.
+- Skip "double-check" subagents and re-verify prompts; run real checks instead.
+- Reviews run `/ponytail:ponytail-review` at ultra strictness (correct, safe, holds under load, tested, lean; flag every part the goal does not need) plus `/simplify` in report mode. The `/lean-review` workflow runs both as 2 agents, and each finding must carry its own proof.
+- Ultracode: build sequential feature work in the main agent, then always run the `lean-review` workflow on the result, even for small changes. Fix the proven findings and re-run it, at most 2-3 rounds, then report. Use more than about 6 agents only for parallel sweeps.
+
 # Global Instructions
 
 ## Coding Preferences

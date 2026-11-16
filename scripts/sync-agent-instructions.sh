@@ -5,7 +5,7 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/sync-agent-instructions.sh [--to-home|--to-codex|--check|--check-codex|--dry-run]
 
---to-home      Sync repo fragments into ~/.codex/AGENTS.md and ~/.claude/CLAUDE.md
+--to-home      Sync repo fragments into ~/.codex/AGENTS.md, ~/.claude/CLAUDE.md, and ~/.claude/workflows/
 --to-codex     Sync repo fragments into ~/.codex/AGENTS.md only
 --check        Exit non-zero when home files differ from repo fragments
 --check-codex  Exit non-zero when ~/.codex/AGENTS.md differs from its source
@@ -96,10 +96,21 @@ def build_claude(existing):
     return normalized_file(claude_custom_path)
 
 
+def claude_workflows():
+    source_dir = repo_root / "claude" / "workflows"
+    if not source_dir.is_dir():
+        return {}
+    return {
+        home / ".claude" / "workflows" / source.name: source.read_text(encoding="utf-8")
+        for source in sorted(source_dir.glob("*.js"))
+    }
+
+
 def desired_files():
     return {
         codex_path: build_codex(read_text(codex_path)),
         claude_path: build_claude(read_text(claude_path)),
+        **claude_workflows(),
     }
 
 

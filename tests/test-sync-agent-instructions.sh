@@ -101,6 +101,16 @@ assert_not_contains "$home/.claude/CLAUDE.md" 'KEEP OMC GENERATED CONTENT'
 assert_not_contains "$home/.claude/CLAUDE.md" 'old claude personal block'
 assert_not_contains "$home/.claude/CLAUDE.md" 'old claude user customizations'
 
+for workflow in "$repo_root"/claude/workflows/*.js; do
+  cmp -s "$home/.claude/workflows/$(basename "$workflow")" "$workflow" || fail "workflow $(basename "$workflow") was not synced"
+done
+printf '\nstale\n' >> "$home/.claude/workflows/lean-review.js"
+if HOME="$home" "$script" --check >/dev/null 2>&1; then
+  fail '--check should fail when a synced workflow drifts'
+fi
+HOME="$home" "$script" --to-home >/dev/null
+HOME="$home" "$script" --check >/dev/null
+
 printf 'sync-agent-instructions tests passed\n'
 
 codex_only_home="$tmpdir/codex-only-home"

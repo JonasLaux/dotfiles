@@ -54,6 +54,21 @@ This updates:
 
 - `~/.codex/AGENTS.md`, from the standalone Codex source
 - `~/.claude/CLAUDE.md`, only when the explicit `--to-home` mode is used
+- `~/.claude/workflows/*.js`, from `claude/workflows/`, only with `--to-home`
+
+## Claude workflows
+
+`claude/workflows/` holds generic Claude Code dynamic workflows. They run as
+`/<name>` in any repository.
+
+- `lean-review`: reviews a change with two agents: `ponytail:ponytail-review`
+  at ultra strictness, and `simplify` in report mode. Each finding must carry
+  its own proof: a failing test, a repro, or grep evidence. A third agent runs
+  only for findings that come back without proof, and findings it cannot prove
+  are dropped. Example: `/lean-review PR 123`.
+
+Sync drops new or changed workflow files into `~/.claude/workflows/`. It does
+not delete local workflows that are not in this repository.
 
 Use `--to-codex` for Codex-only changes. Writes do not create backup files.
 
