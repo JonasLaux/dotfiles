@@ -5,7 +5,8 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/sync-agent-instructions.sh [--to-home|--to-codex|--check|--check-codex|--dry-run]
 
---to-home      Sync repo fragments into ~/.codex/AGENTS.md, ~/.claude/CLAUDE.md, and ~/.claude/workflows/
+--to-home      Sync repo fragments into ~/.codex/AGENTS.md, ~/.claude/CLAUDE.md, ~/.claude/{workflows,output-styles,hooks}/,
+               and set outputStyle plus the reply reminder hook in ~/.claude/settings.json
 --to-codex     Sync repo fragments into ~/.codex/AGENTS.md only
 --check        Exit non-zero when home files differ from repo fragments
 --check-codex  Exit non-zero when ~/.codex/AGENTS.md differs from its source
@@ -61,7 +62,9 @@ python_bin="$(find_python)" || {
 
 "$python_bin" - "$mode" "$repo_root" "${HOME:?HOME is required}" <<'PY'
 import difflib
+import json
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -75,6 +78,10 @@ claude_custom_path = custom_dir / "claude-global-instructions.md"
 
 codex_path = home / ".codex" / "AGENTS.md"
 claude_path = home / ".claude" / "CLAUDE.md"
+settings_path = home / ".claude" / "settings.json"
+
+OUTPUT_STYLE = "Straight Talk"
+REMINDER_HOOK = {"hooks": [{"type": "command", "command": 'cat "$HOME/.claude/hooks/tldr-reminder.md"'}]}
 
 def read_text(path):
     if not path.exists():
@@ -96,21 +103,34 @@ def build_claude(existing):
     return normalized_file(claude_custom_path)
 
 
-def claude_workflows():
-    source_dir = repo_root / "claude" / "workflows"
-    if not source_dir.is_dir():
-        return {}
-    return {
-        home / ".claude" / "workflows" / source.name: source.read_text(encoding="utf-8")
-        for source in sorted(source_dir.glob("*.js"))
-    }
+def claude_dir_files():
+    files = {}
+    for name in ("workflows", "output-styles", "hooks"):
+        source_dir = repo_root / "claude" / name
+        if source_dir.is_dir():
+            for source in sorted(p for p in source_dir.iterdir() if p.is_file()):
+                files[home / ".claude" / name / source.name] = source.read_text(encoding="utf-8")
+    return files
+
+
+def build_settings(existing):
+    try:
+        settings = json.loads(existing) if existing.strip() else {}
+    except json.JSONDecodeError as error:
+        raise SystemExit(f"{settings_path} is not valid JSON, leaving it alone: {error}")
+    settings["outputStyle"] = OUTPUT_STYLE
+    groups = settings.setdefault("hooks", {}).setdefault("UserPromptSubmit", [])
+    if REMINDER_HOOK not in groups:
+        groups.append(REMINDER_HOOK)
+    return json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
 
 
 def desired_files():
     return {
         codex_path: build_codex(read_text(codex_path)),
         claude_path: build_claude(read_text(claude_path)),
-        **claude_workflows(),
+        settings_path: build_settings(read_text(settings_path)),
+        **claude_dir_files(),
     }
 
 
@@ -133,7 +153,11 @@ def write_if_changed(path, desired):
 
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
-    tmp.write_text(desired, encoding="utf-8")
+    # keep the old mode: settings.json is 0600 and holds env values
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as handle:
+        handle.write(desired)
+    os.chmod(tmp, mode)
     os.replace(tmp, path)
     print(f"updated {path}")
     return True
@@ -162,7 +186,11 @@ elif mode == "--dry-run":
         current = read_text(path)
         if current != desired:
             changed = True
-            print(diff_text(path, current, desired), end="")
+            if path == settings_path:
+                # never print settings.json: it holds env values
+                print(f"would update {path}: outputStyle and the reply reminder hook")
+            else:
+                print(diff_text(path, current, desired), end="")
     if not changed:
         print("Agent instructions are in sync")
 elif mode == "--to-home":

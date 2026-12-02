@@ -54,7 +54,22 @@ This updates:
 
 - `~/.codex/AGENTS.md`, from the standalone Codex source
 - `~/.claude/CLAUDE.md`, only when the explicit `--to-home` mode is used
-- `~/.claude/workflows/*.js`, from `claude/workflows/`, only with `--to-home`
+- `~/.claude/workflows/`, `~/.claude/output-styles/` and `~/.claude/hooks/`,
+  from the same folders under `claude/`, only with `--to-home`
+- `~/.claude/settings.json`, only with `--to-home`: sets `outputStyle` to
+  `Straight Talk` and adds a `UserPromptSubmit` hook that prints
+  `claude/hooks/tldr-reminder.md` before every reply. Other keys stay as they
+  are. A dry run never prints this file, because it holds env values.
+
+## Reply style
+
+How Claude replies lives in one place: the `Straight Talk` output style in
+`claude/output-styles/straight-talk.md`. It sets a hard length limit and plain
+wording. `custom/claude-global-instructions.md` covers only how to work.
+
+The output style is read once per session. The reminder hook repeats its core
+rules next to every message, because long sessions drift back to long answers.
+Edit the rules in both files together.
 
 ## Claude workflows
 

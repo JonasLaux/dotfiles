@@ -68,6 +68,28 @@ KEEP OMC GENERATED CONTENT
 old claude user customizations
 EOF_Claude
 
+cat > "$home/.claude/settings.json" <<'EOF_Settings'
+{
+  "env": {
+    "SECRET_TOKEN": "SETTINGS SECRET SENTINEL"
+  },
+  "outputStyle": "Default",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo keep-me"
+          }
+        ]
+      }
+    ]
+  }
+}
+EOF_Settings
+chmod 600 "$home/.claude/settings.json"
+
 if HOME="$home" "$script" --check >/tmp/dotfiles-agent-check.out 2>&1; then
   fail '--check should fail before syncing stale files'
 fi
@@ -77,9 +99,35 @@ HOME="$home" "$script" --dry-run >/tmp/dotfiles-agent-dry-run.out
 after_codex="$(cksum "$home/.codex/AGENTS.md")"
 [[ "$before_codex" == "$after_codex" ]] || fail '--dry-run mutated the Codex file'
 assert_contains /tmp/dotfiles-agent-dry-run.out '.codex/AGENTS.md'
+assert_contains /tmp/dotfiles-agent-dry-run.out 'would update'
+assert_not_contains /tmp/dotfiles-agent-dry-run.out 'SETTINGS SECRET SENTINEL'
 
 HOME="$home" "$script" --to-home
 HOME="$home" "$script" --check
+HOME="$home" "$script" --to-home | grep -q 'already in sync' || fail 'second --to-home is not idempotent'
+
+settings="$home/.claude/settings.json"
+python3 - "$settings" <<'PY' || fail 'settings.json merge is wrong'
+import json, sys
+s = json.load(open(sys.argv[1]))
+assert s["outputStyle"] == "Straight Talk", s["outputStyle"]
+assert s["env"]["SECRET_TOKEN"] == "SETTINGS SECRET SENTINEL"
+assert s["hooks"]["SessionStart"][0]["hooks"][0]["command"] == "echo keep-me"
+assert len(s["hooks"]["UserPromptSubmit"]) == 1
+PY
+[[ "$(python3 -c 'import os,stat,sys; print(oct(stat.S_IMODE(os.stat(sys.argv[1]).st_mode)))' "$settings")" == 0o600 ]] || fail 'settings.json lost its 0600 mode'
+
+hook_command="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"])' "$settings")"
+HOME="$home" sh -c "$hook_command" | grep -q "The user's reply rules" || fail 'reminder hook command does not print the reminder'
+cmp -s "$home/.claude/output-styles/straight-talk.md" "$repo_root/claude/output-styles/straight-talk.md" || fail 'output style was not synced'
+
+cp "$settings" "$tmpdir/settings.good"
+printf '{ broken' > "$settings"
+if HOME="$home" "$script" --to-home >/dev/null 2>&1; then
+  fail '--to-home should refuse invalid settings.json'
+fi
+[[ "$(cat "$settings")" == '{ broken' ]] || fail 'invalid settings.json was overwritten'
+cp "$tmpdir/settings.good" "$settings"
 
 assert_contains "$home/.codex/AGENTS.md" '# Codex working agreement'
 assert_contains "$home/.codex/AGENTS.md" 'Act autonomously on requested, reversible work.'
